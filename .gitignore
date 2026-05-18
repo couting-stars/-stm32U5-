@@ -1,0 +1,131 @@
+
+# STM32CubeMX generated files
+*.ioc
+CubeMX/
+*.ioc
+
+# Keil MDK-ARM
+*.uvguix
+*.uvgui
+*.uvoptx
+*.uvopt
+*.uvproj
+*.uvprojx
+*.uvproj.user
+*.uvprojx.user
+*.dep
+*.crf
+*.htm
+*.lnp
+*.plg
+*.rpt
+*.sct
+*.iex
+*.axf
+*.elf
+*.hex
+*.bin
+*.o
+*.d
+*.bak
+*.i
+*.lst
+Debug/
+Release/
+Objects/
+Listings/
+RTE/
+BuildLog.htm
+*.tra
+*.scvd
+RTE_Components.h
+
+# IAR Embedded Workbench
+*.ewp
+*.ewt
+*.eww
+*.dep
+Debug/
+Release/
+Exe/
+Obj/
+List/
+settings/
+*.dep
+*.bak
+*.cspy.bat
+*.cspy.dll
+*.cspy.exe
+
+# GCC/Makefile
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.out
+*.lst
+*.su
+build/
+Debug/
+Release/
+
+# Eclipse
+.cproject
+.project
+.settings/
+.metadata/
+bin/
+Debug/
+Release/
+
+# Visual Studio
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.user
+*.suo
+*.suo.cache
+*.vc.db
+*.opendb
+*.vsconfig
+
+# Linux/Unix
+*~
+.DS_Store
+._*
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+__pycache__/
+
+# Windows
+Thumbs.db
+*.lnk
+*.url
+*.desktop
+
+# Log files
+*.log
+*.log.*
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.old
+*.swp
+*.swo
+*~
+*.autosave
+
+# FreeRTOS specific
+*.orig
+*.rej
+
+# STM32 specific
+*.ioc.bak
