@@ -1,3 +1,19 @@
+/**
+ ******************************************************************************
+ * @file    app_freertos.c
+ * @brief   FreeRTOS任务管理和初始化实现
+ *
+ * 本文件实现了 app_freertos.h 中声明的所有FreeRTOS任务和初始化函数
+ *
+ * @note
+ * - 管理摄像头、音频、USB、IMU等多个任务
+ * - 使用消息队列进行任务间通信
+ * - 使用信号量进行同步
+ * - 使用互斥锁保护共享资源
+ * - 静态分配任务堆栈，避免堆内存碎片
+ ******************************************************************************
+ */
+
 #include "app_freertos.h"
 #include "main.h"
 #include "camera.h"
@@ -8,50 +24,116 @@
 
 #define UNUSED(x) (void)(x)
 
+/*============================================================================*
+ *                              静态分配的FreeRTOS对象
+ *============================================================================*/
+
+/** @brief 摄像头任务控制块静态内存 */
 static StaticTask_t CameraTaskBuffer;
+
+/** @brief 摄像头任务堆栈 */
 static StackType_t CameraTaskStack[CAMERA_TASK_STACK_SIZE];
 
+/** @brief 音频任务控制块静态内存 */
 static StaticTask_t AudioTaskBuffer;
+
+/** @brief 音频任务堆栈 */
 static StackType_t AudioTaskStack[AUDIO_TASK_STACK_SIZE];
 
+/** @brief USB任务控制块静态内存 */
 static StaticTask_t USBTaskBuffer;
+
+/** @brief USB任务堆栈 */
 static StackType_t USBTaskStack[USB_TASK_STACK_SIZE];
 
+/** @brief IMU任务控制块静态内存 */
 static StaticTask_t IMUTaskBuffer;
+
+/** @brief IMU任务堆栈 */
 static StackType_t IMUTaskStack[IMU_TASK_STACK_SIZE];
 
+/** @brief 监控任务控制块静态内存 */
 static StaticTask_t MonitorTaskBuffer;
+
+/** @brief 监控任务堆栈 */
 static StackType_t MonitorTaskStack[MONITOR_TASK_STACK_SIZE];
 
+/** @brief 摄像头消息队列控制块静态内存 */
 static StaticQueue_t CameraQueueBuffer;
+
+/** @brief 摄像头消息队列存储区 */
 static uint8_t CameraQueueStorage[CAMERA_QUEUE_SIZE * sizeof(Camera_Frame_t)];
 
+/** @brief 音频消息队列控制块静态内存 */
 static StaticQueue_t AudioQueueBuffer;
+
+/** @brief 音频消息队列存储区 */
 static uint8_t AudioQueueStorage[AUDIO_QUEUE_SIZE * sizeof(Audio_Frame_t)];
 
+/** @brief CDC命令消息队列控制块静态内存 */
 static StaticQueue_t CDCMQueueBuffer;
+
+/** @brief CDC命令消息队列存储区 */
 static uint8_t CDCMQueueStorage[USB_CDC_QUEUE_SIZE * sizeof(CDC_Command_t)];
 
+/** @brief IMU数据消息队列控制块静态内存 */
 static StaticQueue_t IMUQueueBuffer;
+
+/** @brief IMU数据消息队列存储区 */
 static uint8_t IMUQueueStorage[IMU_QUEUE_SIZE * sizeof(IMU_Data_t)];
 
+/** @brief 摄像头信号量控制块静态内存 */
 static StaticSemaphore_t CameraSemBuffer;
+
+/** @brief 音频信号量控制块静态内存 */
 static StaticSemaphore_t AudioSemBuffer;
+
+/** @brief USB发送信号量控制块静态内存 */
 static StaticSemaphore_t USBTxSemBuffer;
+
+/** @brief USB接收信号量控制块静态内存 */
 static StaticSemaphore_t USBRxSemBuffer;
+
+/** @brief IMU信号量控制块静态内存 */
 static StaticSemaphore_t IMUSemBuffer;
 
+/** @brief 摄像头互斥锁控制块静态内存 */
 static StaticMutex_t CameraMutexBuffer;
+
+/** @brief 音频互斥锁控制块静态内存 */
 static StaticMutex_t AudioMutexBuffer;
+
+/** @brief USB互斥锁控制块静态内存 */
 static StaticMutex_t USBMutexBuffer;
+
+/** @brief 系统互斥锁控制块静态内存 */
 static StaticMutex_t SystemMutexBuffer;
 
+/** @brief 事件组控制块静态内存 */
 static StaticEventGroup_t EventGroupBuffer;
 
+/** @brief 全局系统句柄 */
 System_Handle_t System;
 
+/** @brief 系统启动时间戳 */
 static uint32_t system_start_time = 0;
 
+/*============================================================================*
+ *                              FreeRTOS初始化
+ *============================================================================*/
+
+/**
+ * @brief 初始化FreeRTOS任务和系统对象
+ * @return HAL状态码
+ *
+ * @note 初始化流程:
+ *       1. 初始化系统句柄
+ *       2. 创建消息队列（摄像头、音频、CDC、IMU）
+ *       3. 创建信号量
+ *       4. 创建互斥锁
+ *       5. 创建事件组
+ *       6. 创建并启动所有任务
+ */
 HAL_StatusTypeDef App_FREERTOS_Init(void)
 {
     memset(&System, 0, sizeof(System_Handle_t));
@@ -369,6 +451,15 @@ HAL_StatusTypeDef App_FREERTOS_SetSystemState(System_State_t state)
     return HAL_OK;
 }
 
+/*============================================================================*
+ *                              FreeRTOS任务实现
+ *============================================================================*/
+
+/**
+ * @brief 摄像头数据处理任务
+ * @param argument 任务参数（未使用）
+ * @note 等待摄像头帧信号，将帧数据放入消息队列
+ */
 void StartCameraTask(void* argument)
 {
     UNUSED(argument);
@@ -404,6 +495,11 @@ void StartCameraTask(void* argument)
     }
 }
 
+/**
+ * @brief 音频数据处理任务
+ * @param argument 任务参数（未使用）
+ * @note 等待音频帧信号，将音频数据放入消息队列
+ */
 void StartAudioTask(void* argument)
 {
     UNUSED(argument);
@@ -439,6 +535,11 @@ void StartAudioTask(void* argument)
     }
 }
 
+/**
+ * @brief USB数据传输任务
+ * @param argument 任务参数（未使用）
+ * @note 处理CDC命令，接收摄像头和音频数据，通过USB发送
+ */
 void StartUSBTask(void* argument)
 {
     UNUSED(argument);
@@ -475,6 +576,11 @@ void StartUSBTask(void* argument)
     }
 }
 
+/**
+ * @brief IMU数据采集任务
+ * @param argument 任务参数（未使用）
+ * @note 定时采集IMU传感器数据，放入消息队列
+ */
 void StartIMUTask(void* argument)
 {
     UNUSED(argument);
@@ -519,6 +625,11 @@ void StartIMUTask(void* argument)
     }
 }
 
+/**
+ * @brief 系统监控任务
+ * @param argument 任务参数（未使用）
+ * @note 定时统计系统状态，计算CPU使用率
+ */
 void StartMonitorTask(void* argument)
 {
     UNUSED(argument);
@@ -549,6 +660,10 @@ void StartMonitorTask(void* argument)
     }
 }
 
+/**
+ * @brief 空闲钩子函数
+ * @note 在CPU空闲时调用，用于统计空闲时间
+ */
 void vApplicationIdleHook(void)
 {
     System.system_stats.idle_time_ms++;

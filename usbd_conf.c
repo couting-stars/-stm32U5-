@@ -1,3 +1,17 @@
+/**
+ ******************************************************************************
+ * @file    usbd_conf.c
+ * @brief   USB复合设备配置和初始化实现
+ *
+ * 本文件实现了USB复合设备（UVC+UAC+CDC）的驱动配置
+ *
+ * @note
+ * - 实现了UVC（视频）、UAC（音频）、CDC（虚拟串口）复合设备
+ * - 包含USB设备的初始化、设置、数据传输回调
+ * - 配置了端点和描述符
+ ******************************************************************************
+ */
+
 #include "usbd_conf.h"
 #include "usbd_descriptor.h"
 #include "usbd_uvc.h"
@@ -5,11 +19,14 @@
 #include "usbd_cdc.h"
 #include "usb_callbacks.h"
 
+/** @brief USB PCD外设句柄 */
 PCD_HandleTypeDef hpcd_USB_OTG_FS;
 
+/** @brief USB设备句柄 */
 USBD_HandleTypeDef hUsbDeviceFS;
 
-static uint8_t USBD_Init剃(USBD_HandleTypeDef* pdev, uint8_t cfgidx);
+/** @brief USB设备初始化回调函数 */
+static uint8_t USBD_Init(USBD_HandleTypeDef* pdev, uint8_t cfgidx);
 static uint8_t USBD_DeInit(USBD_HandleTypeDef* pdev, uint8_t cfgidx);
 static uint8_t USBD_Setup(USBD_HandleTypeDef* pdev, USBD_SetupReqTypedef* req);
 static uint8_t USBD_DataIn(USBD_HandleTypeDef* pdev, uint8_t epnum);
@@ -22,8 +39,9 @@ static uint8_t* USBD_GetFSCfgDesc(uint16_t* length);
 static uint8_t* USBD_GetDeviceQualifierDesc(uint16_t* length);
 static uint8_t* USBD_GetUsrStrDesc(USBD_HandleTypeDef* pdev, uint8_t index, uint16_t* length);
 
+/** @brief USB复合设备类驱动结构 */
 USBD_ClassTypeDef USBD_Composite = {
-    USBD_Init剃,
+    USBD_Init,
     USBD_DeInit,
     USBD_Setup,
     NULL,
@@ -68,7 +86,7 @@ static USBD_Usr_cb_TypeDef USBD_USR_cb = {
     USBD_USR_DeviceDisconnected,
 };
 
-static uint8_t USBD_Init剃(USBD_HandleTypeDef* pdev, uint8_t cfgidx)
+static uint8_t USBD_Init(USBD_HandleTypeDef* pdev, uint8_t cfgidx)
 {
     UNUSED(cfgidx);
 

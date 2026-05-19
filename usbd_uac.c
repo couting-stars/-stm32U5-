@@ -1,14 +1,37 @@
+/**
+ ******************************************************************************
+ * @file    usbd_uac.c
+ * @brief   USB UAC（音频类）驱动实现
+ *
+ * 本文件实现了USB音频类驱动，支持音频流传输
+ *
+ * @note
+ * - 支持音频采样和播放
+ * - 实现音量控制和静音功能
+ * - 支持音频格式配置
+ * - 实现标准UAC请求处理
+ ******************************************************************************
+ */
+
 #include "usbd_uac.h"
 #include "buffers.h"
 
 #define UNUSED(x) (void)(x)
 
+/** @brief UAC实例状态结构体 */
 static UAC_InstanceTypeDef UAC_Instance;
 
+/** @brief USB设备句柄指针 */
 USBD_HandleTypeDef* pdev_uac = NULL;
 
+/** @brief 处理特征单元请求 */
 static void UAC_ProcessFeatureUnit(USBD_SetupReqTypedef* req);
 
+/**
+ * @brief 初始化UAC接口
+ * @param pdev USB设备句柄指针
+ * @return USB状态码
+ */
 USBD_StatusTypeDef USBD_UAC_Init(USBD_HandleTypeDef* pdev)
 {
     if (pdev == NULL)
@@ -76,6 +99,10 @@ USBD_StatusTypeDef USBD_UAC_DataIn(USBD_HandleTypeDef* pdev, uint8_t epnum)
 {
     UNUSED(pdev);
     UNUSED(epnum);
+
+    /* 传输完成，清除发送忙标志 */
+    UAC_Instance.tx_busy = 0;
+    UAC_Instance.tx_length = 0;
 
     return USBD_OK;
 }
@@ -166,6 +193,12 @@ HAL_StatusTypeDef UAC_SendAudioData(int16_t* data, uint32_t sample_count)
         return HAL_ERROR;
     }
 
+    /* 检查端点是否忙碌 */
+    if (UAC_Instance.tx_busy)
+    {
+        return HAL_BUSY;
+    }
+
     uint32_t bytes_to_send = sample_count * sizeof(int16_t);
 
     if (bytes_to_send > UAC_MAX_PAYLOAD_SIZE)
@@ -183,6 +216,9 @@ HAL_StatusTypeDef UAC_SendAudioData(int16_t* data, uint32_t sample_count)
     }
 
     UAC_Instance.tx_length = bytes_to_send;
+
+    /* 标记发送中 */
+    UAC_Instance.tx_busy = 1;
 
     USBD_LL_Transmit(pdev_uac, UAC_EP_IN, UAC_Instance.tx_buffer, UAC_Instance.tx_length);
 

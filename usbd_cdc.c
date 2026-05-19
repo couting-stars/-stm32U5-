@@ -1,26 +1,79 @@
+/**
+ ******************************************************************************
+ * @file    usbd_cdc.c
+ * @brief   USB CDC（虚拟串口）类驱动实现
+ *
+ * 本文件实现了USB CDC类驱动，提供虚拟串口功能
+ *
+ * @note
+ * - 支持标准CDC请求（行编码、控制线状态等）
+ * - 使用环形缓冲区进行数据缓冲
+ * - 支持发送和接收回调函数
+ * - 实现数据收发、状态查询等功能
+ ******************************************************************************
+ */
+
 #include "usbd_cdc.h"
 #include "buffers.h"
 
 #define UNUSED(x) (void)(x)
 
+/*============================================================================*
+ *                              静态变量定义
+ *============================================================================*/
+
+/** @brief CDC实例状态结构体 */
 static CDC_InstanceTypeDef CDC_Instance;
+
+/** @brief CDC接收缓冲区 */
 static uint8_t cdc_rx_buffer[CDC_DATA_PACKET_SIZE];
+
+/** @brief CDC接收写位置 */
 static uint32_t cdc_rx_write_pos = 0;
+
+/** @brief CDC接收读位置 */
 static uint32_t cdc_rx_read_pos = 0;
+
+/** @brief CDC发送缓冲区 */
 static uint8_t cdc_tx_buffer[CDC_DATA_PACKET_SIZE];
+
+/** @brief CDC发送数据长度 */
 static uint32_t cdc_tx_length = 0;
 
+/** @brief CDC发送完成回调函数 */
 static void (*cdc_tx_callback)(uint8_t* data, uint32_t length) = NULL;
+
+/** @brief CDC接收数据回调函数 */
 static void (*cdc_rx_callback)(uint8_t* data, uint32_t length) = NULL;
 
+/** @brief CDC环形缓冲区实例 */
 static RingBuffer_t cdc_ring_buffer;
+
+/** @brief CDC环形缓冲区数据 */
 static uint8_t cdc_ring_buffer_data[1024];
 
+/** @brief USB设备句柄指针 */
 USBD_HandleTypeDef* pdev_cdc = NULL;
 
+/*============================================================================*
+ *                              静态函数声明
+ *============================================================================*/
+
+/** @brief 处理行编码请求 */
 static void CDC_ProcessLineCoding(USBD_SetupReqTypedef* req);
+
+/** @brief 处理控制线状态请求 */
 static void CDC_ProcessControlLineState(USBD_SetupReqTypedef* req);
 
+/*============================================================================*
+ *                              CDC初始化和反初始化
+ *============================================================================*/
+
+/**
+ * @brief 初始化CDC接口
+ * @param pdev USB设备句柄指针
+ * @return USB状态码
+ */
 USBD_StatusTypeDef USBD_CDC_Init(USBD_HandleTypeDef* pdev)
 {
     if (pdev == NULL)
@@ -57,6 +110,12 @@ USBD_StatusTypeDef USBD_CDC_DeInit(USBD_HandleTypeDef* pdev)
     return USBD_OK;
 }
 
+/**
+ * @brief 处理CDC设置请求
+ * @param pdev USB设备句柄指针
+ * @param req 设置请求结构体
+ * @return USB状态码
+ */
 USBD_StatusTypeDef USBD_CDC_Setup(USBD_HandleTypeDef* pdev, USBD_SetupReqTypedef* req)
 {
     UNUSED(pdev);
@@ -87,6 +146,16 @@ USBD_StatusTypeDef USBD_CDC_Setup(USBD_HandleTypeDef* pdev, USBD_SetupReqTypedef
     return USBD_OK;
 }
 
+/*============================================================================*
+ *                              CDC数据传输
+ *============================================================================*/
+
+/**
+ * @brief CDC数据发送完成处理
+ * @param pdev USB设备句柄指针
+ * @param epnum 端点号
+ * @return USB状态码
+ */
 USBD_StatusTypeDef USBD_CDC_DataIn(USBD_HandleTypeDef* pdev, uint8_t epnum)
 {
     UNUSED(pdev);

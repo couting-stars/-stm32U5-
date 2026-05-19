@@ -1,3 +1,16 @@
+/**
+ ******************************************************************************
+ * @file    imu_sensor.c
+ * @brief   IMU传感器管理器实现
+ *
+ * 本模块实现IMU传感器的高层管理功能：
+ * - 初始化和配置IMU
+ * - 定时采样
+ * - 数据队列管理
+ * - 数据打包和校验
+ ******************************************************************************
+ */
+
 #include "imu_sensor.h"
 #include "main.h"
 #include "app_tasks.h"
@@ -5,14 +18,32 @@
 
 extern I2C_HandleTypeDef hi2c1;
 
+/** @brief 最新的IMU数据缓存 */
 static IMU_Data_t latest_imu_data;
+/** @brief IMU初始化标志 */
 static uint8_t imu_initialized = 0;
 
+/**
+ * @brief IMU上报定时器回调（未使用）
+ * @param argument 回调参数
+ */
 static void IMU_ReportTimerCallback(void* argument)
 {
     (void)argument;
 }
 
+/**
+ * @brief 初始化IMU管理器
+ * @param manager IMU管理器指针
+ * @param hi2c I2C句柄指针
+ * @return HAL状态码
+ *
+ * 初始化流程：
+ * 1. 清零管理器结构体
+ * 2. 创建数据队列
+ * 3. 初始化IMU
+ * 4. 配置IMU参数（量程、采样率）
+ */
 HAL_StatusTypeDef IMU_Manager_Init(IMU_Manager_t* manager, I2C_HandleTypeDef* hi2c)
 {
     if (manager == NULL || hi2c == NULL)
@@ -53,6 +84,11 @@ HAL_StatusTypeDef IMU_Manager_Init(IMU_Manager_t* manager, I2C_HandleTypeDef* hi
     return HAL_OK;
 }
 
+/**
+ * @brief 启动IMU管理器
+ * @param manager IMU管理器指针
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef IMU_Manager_Start(IMU_Manager_t* manager)
 {
     if (manager == NULL)
@@ -70,6 +106,11 @@ HAL_StatusTypeDef IMU_Manager_Start(IMU_Manager_t* manager)
     return HAL_OK;
 }
 
+/**
+ * @brief 停止IMU管理器
+ * @param manager IMU管理器指针
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef IMU_Manager_Stop(IMU_Manager_t* manager)
 {
     if (manager == NULL)
@@ -82,6 +123,17 @@ HAL_StatusTypeDef IMU_Manager_Stop(IMU_Manager_t* manager)
     return HAL_OK;
 }
 
+/**
+ * @brief 读取一次IMU数据
+ * @param manager IMU管理器指针
+ * @param data 数据输出指针
+ * @return HAL状态码
+ *
+ * 读取流程：
+ * 1. 从IMU传感器读取数据
+ * 2. 填充数据结构体
+ * 3. 增加序列号
+ */
 HAL_StatusTypeDef IMU_Manager_Read(IMU_Manager_t* manager, IMU_Data_t* data)
 {
     if (manager == NULL || data == NULL)
@@ -101,6 +153,13 @@ HAL_StatusTypeDef IMU_Manager_Read(IMU_Manager_t* manager, IMU_Data_t* data)
     return HAL_OK;
 }
 
+/**
+ * @brief 获取最新的IMU数据
+ * @param manager IMU管理器指针
+ * @param data 数据输出指针
+ * @return HAL状态码
+ * @note 直接从缓存中获取最新数据
+ */
 HAL_StatusTypeDef IMU_Manager_GetLatest(IMU_Manager_t* manager, IMU_Data_t* data)
 {
     (void)manager;
@@ -115,6 +174,21 @@ HAL_StatusTypeDef IMU_Manager_GetLatest(IMU_Manager_t* manager, IMU_Data_t* data
     return HAL_OK;
 }
 
+/**
+ * @brief 打包IMU数据
+ * @param manager IMU管理器指针
+ * @param packet 数据包输出指针
+ * @param sensor_data 传感器数据指针
+ * @return 数据包大小（字节）
+ *
+ * 打包内容：
+ * - 数据包类型
+ * - 时间戳
+ * - 序列号
+ * - 数据长度
+ * - 传感器数据
+ * - 校验和
+ */
 uint32_t IMU_Manager_PackData(IMU_Manager_t* manager, IMU_Packet_t* packet,
                                IMU_SensorData_t* sensor_data)
 {
@@ -135,6 +209,12 @@ uint32_t IMU_Manager_PackData(IMU_Manager_t* manager, IMU_Packet_t* packet,
     return sizeof(IMU_Packet_t);
 }
 
+/**
+ * @brief 计算IMU数据包校验和
+ * @param packet 数据包指针
+ * @return 校验和
+ * @note 计算除checksum字段外所有字节的累加和
+ */
 uint8_t IMU_Manager_CalculateChecksum(IMU_Packet_t* packet)
 {
     uint8_t checksum = 0;
@@ -149,6 +229,17 @@ uint8_t IMU_Manager_CalculateChecksum(IMU_Packet_t* packet)
     return checksum;
 }
 
+/**
+ * @brief IMU任务入口
+ * @param argument 任务参数（IMU管理器指针）
+ *
+ * 任务流程：
+ * 1. 启动IMU管理器
+ * 2. 主循环：
+ *    - 定时采样
+ *    - 更新最新数据缓存
+ *    - 将数据放入队列
+ */
 void IMU_TaskEntry(void* argument)
 {
     IMU_Manager_t* manager = (IMU_Manager_t*)argument;
@@ -189,11 +280,19 @@ void IMU_TaskEntry(void* argument)
     }
 }
 
+/**
+ * @brief 获取最新IMU数据指针
+ * @return 最新数据指针
+ */
 IMU_SensorData_t* IMU_GetLatestData(void)
 {
     return &latest_imu_data.data;
 }
 
+/**
+ * @brief 检查IMU数据是否有效
+ * @return 有效返回1，无效返回0
+ */
 uint8_t IMU_IsDataValid(void)
 {
     return latest_imu_data.data_valid;

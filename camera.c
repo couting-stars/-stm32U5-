@@ -1,20 +1,67 @@
+/**
+ ******************************************************************************
+ * @file    camera.c
+ * @brief   摄像头驱动抽象层实现
+ *
+ * 本文件实现了 camera.h 中声明的所有摄像头驱动函数
+ *
+ * @note
+ * - 使用DCMI接口进行摄像头数据采集
+ * - 使用DMA双缓冲进行数据传输，避免数据覆盖
+ * - 支持OV5640摄像头模块的JPEG、RGB565、YUV422格式
+ * - 通过回调函数通知新帧数据和错误事件
+ ******************************************************************************
+ */
+
 #include "camera.h"
 #include "ov5640.h"
 #include "buffers.h"
 
 #define UNUSED(x) (void)(x)
 
+/*============================================================================*
+ *                              内部静态变量
+ *============================================================================*/
+
+/** @brief 摄像头双缓冲物理内存 - 缓冲区0 */
 static uint8_t camera_buffer0[CAMERA_DOUBLE_BUFFER_SIZE];
+
+/** @brief 摄像头双缓冲物理内存 - 缓冲区1 */
 static uint8_t camera_buffer1[CAMERA_DOUBLE_BUFFER_SIZE];
 
+/** @brief 摄像头驱动句柄 */
 static Camera_HandleTypeDef hcamera;
+
+/** @brief 摄像头回调函数结构体 */
 static Camera_Callbacks_t camera_callbacks;
 
+/** @brief 帧就绪回调函数指针 */
 static void (*frame_callback)(uint8_t* buffer, uint32_t size) = NULL;
+
+/** @brief 错误回调函数指针 */
 static void (*error_callback)(uint32_t error) = NULL;
 
+/** @brief 摄像头双缓冲实例 */
 static CameraDoubleBuffer_t cameraDoubleBuffer;
 
+/*============================================================================*
+ *                              摄像头初始化和反初始化
+ *============================================================================*/
+
+/**
+ * @brief 初始化摄像头驱动
+ * @param hdcmi    DCMI外设句柄指针
+ * @param hdma_dcmi DMA外设句柄指针
+ * @return HAL状态码
+ *
+ * @note 初始化流程:
+ *       1. 检查参数有效性
+ *       2. 初始化摄像头句柄结构
+ *       3. 初始化双缓冲系统
+ *       4. 初始化OV5640摄像头传感器
+ *       5. 配置JPEG模式和640x480分辨率
+ *       6. 设置默认视频模式参数
+ */
 HAL_StatusTypeDef CAMERA_Init(DCMI_HandleTypeDef* hdcmi, DMA_HandleTypeDef* hdma_dcmi)
 {
     if (hdcmi == NULL || hdma_dcmi == NULL)
@@ -61,6 +108,11 @@ HAL_StatusTypeDef CAMERA_Init(DCMI_HandleTypeDef* hdcmi, DMA_HandleTypeDef* hdma
     return HAL_OK;
 }
 
+/**
+ * @brief 反初始化摄像头驱动
+ * @return HAL状态码
+ * @note 停止DCMI和DMA，反初始化OV5640传感器
+ */
 HAL_StatusTypeDef CAMERA_DeInit(void)
 {
     if (!hcamera.is_initialized)
@@ -79,6 +131,15 @@ HAL_StatusTypeDef CAMERA_DeInit(void)
     return HAL_OK;
 }
 
+/*============================================================================*
+ *                              摄像头采集控制
+ *============================================================================*/
+
+/**
+ * @brief 开始摄像头数据采集
+ * @return HAL状态码
+ * @note 启动DCMI和DMA，开始帧捕获
+ */
 HAL_StatusTypeDef CAMERA_StartStreaming(void)
 {
     if (!hcamera.is_initialized)
@@ -110,6 +171,10 @@ HAL_StatusTypeDef CAMERA_StartStreaming(void)
     return HAL_OK;
 }
 
+/**
+ * @brief 停止摄像头数据采集
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef CAMERA_StopStreaming(void)
 {
     if (!hcamera.is_initialized)
@@ -126,6 +191,10 @@ HAL_StatusTypeDef CAMERA_StopStreaming(void)
     return HAL_OK;
 }
 
+/**
+ * @brief 暂停摄像头数据采集
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef CAMERA_PauseStreaming(void)
 {
     if (!hcamera.is_initialized)
@@ -145,6 +214,10 @@ HAL_StatusTypeDef CAMERA_PauseStreaming(void)
     return HAL_OK;
 }
 
+/**
+ * @brief 恢复摄像头数据采集
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef CAMERA_ResumeStreaming(void)
 {
     if (!hcamera.is_initialized)
@@ -461,6 +534,15 @@ void HAL_DCMI_VsyncCallback(DCMI_HandleTypeDef* hdcmi)
     UNUSED(hdcmi);
 }
 
+/*============================================================================*
+ *                              DCMI回调函数
+ *============================================================================*/
+
+/**
+ * @brief DCMI帧事件回调函数
+ * @param hdcmi DCMI外设句柄指针
+ * @note 在DCMI采集完成一帧数据时调用，进行双缓冲切换
+ */
 void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef* hdcmi)
 {
     UNUSED(hdcmi);
@@ -479,6 +561,11 @@ void HAL_DCMI_FrameEventCallback(DCMI_HandleTypeDef* hdcmi)
     hcamera.buffer.active_buffer = (hcamera.buffer.active_buffer == 0) ? 1 : 0;
 }
 
+/**
+ * @brief DCMI错误回调函数
+ * @param hdcmi DCMI外设句柄指针
+ * @note 在DCMI采集发生错误时调用
+ */
 void HAL_DCMI_ErrorCallback(DCMI_HandleTypeDef* hdcmi)
 {
     UNUSED(hdcmi);

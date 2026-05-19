@@ -1,10 +1,29 @@
+/**
+ ******************************************************************************
+ * @file    ov5640.c
+ * @brief   OV5640摄像头传感器驱动实现
+ *
+ * 本文件实现了OV5640摄像头传感器的驱动
+ *
+ * @note
+ * - 支持多种分辨率（320x240到1920x1080）
+ * - 支持多种输出格式（JPEG、RGB、YUV）
+ * - 包含传感器初始化、配置、图像参数调节等功能
+ ******************************************************************************
+ */
+
 #include "ov5640.h"
 #include "i2c.h"
 
 #define UNUSED(x) (void)(x)
 
+/** @brief OV5640传感器句柄 */
 static OV5640_HandleTypeDef hov5640;
 
+/**
+ * @brief 初始化OV5640传感器
+ * @return HAL状态码
+ */
 HAL_StatusTypeDef OV5640_Init(void)
 {
     memset(&hov5640, 0, sizeof(OV5640_HandleTypeDef));

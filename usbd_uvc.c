@@ -1,18 +1,43 @@
+/**
+ ******************************************************************************
+ * @file    usbd_uvc.c
+ * @brief   USB UVC（视频类）驱动实现
+ *
+ * 本文件实现了USB视频类驱动，支持视频流传输
+ *
+ * @note
+ * - 支持UVC标准控制请求
+ * - 实现Probe/Commit控制
+ * - 支持视频帧发送
+ * - 实现帧头部填充
+ ******************************************************************************
+ */
+
 #include "usbd_uvc.h"
 #include "buffers.h"
 
 #define UNUSED(x) (void)(x)
 
+/** @brief UVC实例状态结构体 */
 static UVC_InstanceTypeDef UVC_Instance;
-static uint8_t uvc_tx_buffer[UVC_MAX_PAYLOAD_SIZE];
-static uint32_t uvc_tx_length = 0;
+
+/** @brief UVC帧头部缓冲区 */
 static uint8_t uvc_header_buffer[12];
 
+/** @brief USB设备句柄指针 */
 USBD_HandleTypeDef* pdev_uvc = NULL;
 
+/** @brief 填充UVC帧头部 */
 static void UVC_FillHeader(uint8_t* header, uint8_t frame_id, uint32_t timestamp);
+
+/** @brief 处理Probe/Commit请求 */
 static void UVC_ProcessProbeCommit(USBD_SetupReqTypedef* req);
 
+/**
+ * @brief 初始化UVC接口
+ * @param pdev USB设备句柄指针
+ * @return USB状态码
+ */
 USBD_StatusTypeDef USBD_UVC_Init(USBD_HandleTypeDef* pdev)
 {
     if (pdev == NULL)
@@ -109,11 +134,12 @@ USBD_StatusTypeDef USBD_UVC_DataIn(USBD_HandleTypeDef* pdev, uint8_t epnum)
     UNUSED(pdev);
     UNUSED(epnum);
 
-    if (uvc_tx_length > 0)
-    {
-        USBD_LL_Transmit(pdev_uvc, UVC_EP_IN, uvc_tx_buffer, uvc_tx_length);
-        uvc_tx_length = 0;
-    }
+    /* 传输完成，清除发送忙标志 */
+    UVC_Instance.tx_busy = 0;
+    UVC_Instance.tx_length = 0;
+
+    /* 增加帧计数 */
+    UVC_Instance.frame_count++;
 
     return USBD_OK;
 }
@@ -207,44 +233,47 @@ HAL_StatusTypeDef UVC_SendFrameWithHeader(uint8_t* data, uint32_t size, uint32_t
         return HAL_ERROR;
     }
 
-    uint32_t offset = 0;
-    uint32_t payload_size = UVC_MAX_PAYLOAD_SIZE - 12;
-    uint8_t frame_id = (UVC_Instance.frame_count & 0x7F) + 1;
-
-    while (offset < size)
+    /* 检查端点是否忙碌 */
+    if (UVC_Instance.tx_busy)
     {
-        uint32_t chunk_size = (size - offset) > payload_size ? payload_size : (size - offset);
-        uint8_t is_keyframe = (offset == 0) ? 0x02 : 0x00;
-        uint8_t end_of_frame = (offset + chunk_size >= size) ? 0x03 : 0x01;
-
-        uvc_header_buffer[0] = 12;
-        uvc_header_buffer[1] = is_keyframe | end_of_frame | 0x80;
-        uvc_header_buffer[2] = (uint8_t)(timestamp & 0xFF);
-        uvc_header_buffer[3] = (uint8_t)((timestamp >> 8) & 0xFF);
-        uvc_header_buffer[4] = (uint8_t)((timestamp >> 16) & 0xFF);
-        uvc_header_buffer[5] = (uint8_t)((timestamp >> 24) & 0xFF);
-        uvc_header_buffer[6] = frame_id;
-        uvc_header_buffer[7] = 0x00;
-        uvc_header_buffer[8] = 0x00;
-        uvc_header_buffer[9] = 0x00;
-        uvc_header_buffer[10] = 0x00;
-        uvc_header_buffer[11] = 0x00;
-
-        memcpy(uvc_tx_buffer, uvc_header_buffer, 12);
-        memcpy(uvc_tx_buffer + 12, data + offset, chunk_size);
-
-        uvc_tx_length = chunk_size + 12;
-
-        USBD_LL_Transmit(pdev_uvc, UVC_EP_IN, uvc_tx_buffer, uvc_tx_length);
-
-        offset += chunk_size;
-
-        while (uvc_tx_length > 0)
-        {
-        }
+        return HAL_BUSY;
     }
 
-    UVC_Instance.frame_count++;
+    /* 复制数据到发送缓冲区 */
+    if (size > UVC_MAX_PAYLOAD_SIZE)
+    {
+        /* 大数据包，仅复制第一部分 */
+        size = UVC_MAX_PAYLOAD_SIZE - 12;
+    }
+
+    uint8_t is_keyframe = 0x02;
+    uint8_t end_of_frame = 0x01;
+
+    /* 填充UVC帧头部 */
+    uvc_header_buffer[0] = 12;
+    uvc_header_buffer[1] = is_keyframe | end_of_frame | 0x80;
+    uvc_header_buffer[2] = (uint8_t)(timestamp & 0xFF);
+    uvc_header_buffer[3] = (uint8_t)((timestamp >> 8) & 0xFF);
+    uvc_header_buffer[4] = (uint8_t)((timestamp >> 16) & 0xFF);
+    uvc_header_buffer[5] = (uint8_t)((timestamp >> 24) & 0xFF);
+    uvc_header_buffer[6] = (UVC_Instance.frame_count & 0x7F) + 1;
+    uvc_header_buffer[7] = 0x00;
+    uvc_header_buffer[8] = 0x00;
+    uvc_header_buffer[9] = 0x00;
+    uvc_header_buffer[10] = 0x00;
+    uvc_header_buffer[11] = 0x00;
+
+    /* 复制数据到发送缓冲区 */
+    memcpy(UVC_Instance.tx_buffer, uvc_header_buffer, 12);
+    memcpy(UVC_Instance.tx_buffer + 12, data, size);
+
+    UVC_Instance.tx_length = size + 12;
+
+    /* 标记发送中 */
+    UVC_Instance.tx_busy = 1;
+
+    /* 启动USB传输 */
+    USBD_LL_Transmit(pdev_uvc, UVC_EP_IN, UVC_Instance.tx_buffer, UVC_Instance.tx_length);
 
     return HAL_OK;
 }

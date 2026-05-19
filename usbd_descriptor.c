@@ -1,19 +1,62 @@
+/**
+ ******************************************************************************
+ * @file    usbd_descriptor.c
+ * @brief   USB设备描述符定义
+ *
+ * 本文件定义了USB复合设备的所有描述符
+ *
+ * @note
+ * - 包含设备描述符、配置描述符、字符串描述符
+ * - 定义UVC、UAC、CDC接口编号
+ * - 配置USB复合设备的端点和接口
+ ******************************************************************************
+ */
+
 #include "usbd_descriptor.h"
 #include "usbd_conf.h"
 
+/*============================================================================*
+ *                              USB设备标识定义
+ *============================================================================*/
+
+/** @brief USB厂商ID */
 #define USBD_VID                        0x1209
+
+/** @brief USB产品ID */
 #define USBD_LID                        0x0001
 
+/** @brief USB产品名称字符串 */
 #define USBD_PRODUCT_STRING_FS          "Smart Glasses U5"
+
+/** @brief USB厂商名称字符串 */
 #define USBD_MANUFACTURER_STRING_FS     "SmartGlasses"
+
+/** @brief USB序列号字符串 */
 #define USBD_SERIALNUMBER_STRING_FS     "SG-U5-2024-001"
+
+/** @brief USB配置名称字符串 */
 #define USBD_CONFIGURATION_STRING_FS    "Composite Config"
 
+/*============================================================================*
+ *                              USB接口编号定义
+ *============================================================================*/
+
+/** @brief UVC视频控制接口编号 */
 #define UVC_VIDEO_INTERFACE            0
+
+/** @brief UVC视频流接口编号 */
 #define UVC_STREAMING_INTERFACE         1
+
+/** @brief UAC音频控制接口编号 */
 #define UAC_AUDIO_CONTROL_INTERFACE     2
+
+/** @brief UAC音频流接口编号 */
 #define UAC_AUDIO_STREAMING_INTERFACE   3
+
+/** @brief CDC通信接口编号 */
 #define CDC_COM_INTERFACE               4
+
+/** @brief CDC数据接口编号 */
 #define CDC_DATA_INTERFACE              5
 
 uint8_t USBD_DeviceDesc[USB_LEN_DEV_DESC] = {
